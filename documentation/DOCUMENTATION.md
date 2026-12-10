@@ -67,13 +67,13 @@ The product list preserves insertion order. Undoing a deletion reinserts at the 
 
 ### Hash tables
 
-`HashTable<K,V>` starts with 17 buckets and uses separate chaining. Before a new key would raise the load factor above 0.75, it grows to `2 × capacity + 1` buckets and rehashes all entries. Updating an existing key does not change the size. The service maintains three indexes: normalized ID to product, normalized ID to current array position, and normalized name to a dynamic array of matching products. Normalization trims whitespace and lowercases with `Locale.ENGLISH`.
+`HashTable<K,V>` starts with 17 buckets and uses separate chaining. Before a new key would raise the load factor above 0.75, it grows to `2 × capacity + 1` buckets and rehashes all entries. The final-term revision reports the 13th insertion growing the initial table from 17 to 35 buckets, with entries retained through repeated growth. Updating an existing key does not change the size. The service maintains three indexes: normalized ID to product, normalized ID to current array position, and normalized name to a dynamic array of matching products. Normalization trims whitespace and lowercases with `Locale.ENGLISH`.
 
 The table exposes its size, capacity, load factor, and maximum load factor. Rehashing takes O(n); expected lookup and insertion remain O(1) under a well-distributed hash, while a long collision chain takes O(n). Exact-name search returns all products sharing that normalized name. Search results are copies, so callers do not receive the service's mutable product objects.
 
 ### Undo and redo stacks
 
-`ArrayStack<T>` is a LIFO stack backed by `DynamicArray<T>`. A successful product add, update, delete, or sale pushes an `Action` onto the undo stack and clears redo history. Undo applies the action's prior state and pushes the action onto redo; redo reapplies its later state and pushes it back onto undo.
+`ArrayStack<T>` is a LIFO stack backed by `DynamicArray<T>`. A successful product add, update, delete, or sale pushes an `Action` onto the undo stack and clears redo history. A rejected operation does not add history or clear the available redo action. Undo applies the action's prior state and pushes the action onto redo; redo reapplies its later state and pushes it back onto undo.
 
 The dashboard's latest-action label describes the top undo action; after undo, it therefore displays the next action available to undo, or `No recorded action`. The total-units-sold dashboard metric is adjusted when a sale is undone or redone. It counts units sold, not transaction count or sales revenue.
 
@@ -92,22 +92,50 @@ Let `n` be the number of products, `k` the number of exact-name matches, and ass
 
 The product array, indexes, and history use O(n) or greater space depending on product count, history length, and duplicate-name groups. Undo history is not capped.
 
-## Source-level smoke checks
+## Verification reported in the final-term revision
 
-`stockwise.tests.InventoryServiceTest` is a plain Java assertion-based smoke test (no JUnit dependency). It exercises product addition, recording a sale, undoing a sale, array growth from capacity 3 to 6 after four products, exact-name search, and rejection of a sale exceeding stock. Run with Java assertions enabled after compiling the source files:
+The supplied final-term revision reports that the in-project `InventoryServiceTest`, `FinalTermFeatureTest`, and `ProductUpdateByIdTest` passed, with 218 feature checks and 12 update-by-ID checks. It also reports 28 extended and 66 regression checks from supplemental workspace-only harnesses. The public repository contains the three in-project test classes but not the supplemental harnesses, so only the in-project checks can be rerun from this repository.
 
-```text
-java -ea -cp <compiled-classes-directory> stockwise.tests.InventoryServiceTest
+The revision reports compiling against the Java 8 API on OpenJDK 26.0.2. That records the compiler API target and tested JDK environment; it does not mean the application was run on a Java 8 runtime.
+
+The revision includes screenshots of all seven screens and reports visually checking the Products screen and its sort choices. It says populated-data comparisons between the other GUI screens and service results remain outstanding. The screenshots are in the research document, not in this source repository.
+
+### Run the in-project checks
+
+After compiling the source as described in the repository README, run the dependency-free checks with assertions enabled:
+
+```sh
+java -ea -cp out stockwise.tests.InventoryServiceTest
+java -ea -cp out stockwise.tests.FinalTermFeatureTest
+java -ea -cp out stockwise.tests.ProductUpdateByIdTest
 ```
 
-The smoke test prints `StockWise smoke tests passed.` when its assertions complete. The final-term feature test prints `Final-term feature checks passed: 218` and covers hash-table thresholds, repeated rehashing, collisions, index integrity, undo/redo, stable sorting, all five product fields, and display-copy safety. `ProductUpdateByIdTest` covers partial edits by ID, blank-field preservation, index changes, undo/redo, and invalid updates. The Products page and sort selector were also opened in the desktop app; other screens and screenshot placement still need manual review.
+`InventoryServiceTest` covers basic product and sale operations, undo, array growth, exact-name search, and rejection of an oversale. `FinalTermFeatureTest` covers hash-table thresholds and repeated rehashing, collision preservation, index integrity, undo/redo, stable Merge Sort, all five Product sort fields, and display-copy safety. `ProductUpdateByIdTest` covers partial updates by ID, blank-field preservation, validation, and undo/redo.
+
+### Service-level benchmark reported in the revision
+
+The revision reports a benchmark of Product ID lookup and total-stock summation at three dataset sizes. Each operation used 20,000 warm-up calls followed by 30 trials of 10,000 calls. Data construction was excluded; each call was timed with `System.nanoTime`. The table gives the median per-call time and the minimum-to-maximum range across trial means.
+
+| Operation | Products | Median | Trial-mean range |
+|---|---:|---:|---:|
+| Product ID lookup | 100 | 0.146 µs | 0.068–0.892 µs |
+| Product ID lookup | 500 | 0.166 µs | 0.050–0.417 µs |
+| Product ID lookup | 1,500 | 0.167 µs | 0.049–0.686 µs |
+| Total-stock scan | 100 | 0.152 µs | 0.063–0.359 µs |
+| Total-stock scan | 500 | 0.400 µs | 0.231–0.961 µs |
+| Total-stock scan | 1,500 | 1.361 µs | 1.058–4.652 µs |
+
+The reported environment was OpenJDK 26.0.2 on Windows 11 Home with a 13th Gen Intel Core i5-13420H. These are one-machine microbenchmark observations, not production-performance guarantees. The ranges show timing variability; GUI response time, memory use, and Merge Sort execution time were not measured. The revision refers to a CSV of raw trials, but that CSV and the benchmark harness are not included in this public repository, so the measurements cannot be reproduced from the repository alone.
 
 ## Scope and limitations
 
-- Data is session-only; there is no file or database persistence.
-- The Reports screen is a summary, not a detailed report generator.
-- Sales revenue calculations and individual transaction reports are not implemented.
-- Search is exact by ID or full product name; partial matching is not implemented.
+- Data is session-only; there is no file or database persistence, and all data is lost when the application closes.
+- The app is designed for one local user and has no login or role-based access.
+- The Reports screen is a live inventory summary, not a detailed sales report.
+- Sales revenue and individual transaction reports are not implemented. The service tracks aggregate units sold for the current session, not sale records, sale-time prices, or revenue.
+- The low-stock count is five or fewer and includes zero; there is no separate out-of-stock count.
+- Search is exact by Product ID or complete product name; partial-name matching is not implemented.
 - Product IDs are case-insensitive for uniqueness and lookup, but the entered spelling is retained for display.
-- There is no separate sales-transaction ledger. The service tracks only the current total units sold and action snapshots needed for undo/redo.
-- Product update and delete use the Product ID field; for updates, enter only fields to change and leave the rest blank. There is no row-selection workflow.
+- Product update and delete use the Product ID field. Updates change only nonblank fields; there is no row-selection workflow.
+- The supplied revision reports that populated-data comparisons for most GUI screens remain outstanding. Its screenshots are not included in this repository.
+- Java 8 API compatibility was compiled on OpenJDK 26.0.2; running on a Java 8 runtime was not verified in the supplied revision.
