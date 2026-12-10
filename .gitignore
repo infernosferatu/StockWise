@@ -1,0 +1,12 @@
+out/
+target/
+*.class
+.idea/
+*.iml
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.DS_Store
+Thumbs.db
