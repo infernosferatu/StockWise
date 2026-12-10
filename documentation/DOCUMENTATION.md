@@ -77,6 +77,12 @@ The table exposes its size, capacity, load factor, and maximum load factor. Reha
 
 The dashboard's latest-action label describes the top undo action; after undo, it therefore displays the next action available to undo, or `No recorded action`. The total-units-sold dashboard metric is adjusted when a sale is undone or redone. It counts units sold, not transaction count or sales revenue.
 
+## Stable Merge Sort
+
+`stockwise.algorithms.MergeSort` is the recursive, generic Merge Sort used by the Products screen. The screen can order products by Product ID, name, category, unit price, or stock quantity. During merging, equal comparator values take the item from the left half first, so the sort is stable and preserves relative order for equal keys.
+
+The UI sorts the copied product array returned by the service. It does not reorder the service's product collection, so display sorting leaves the stored order and saved undo positions unchanged. Sorting takes O(n log n) time, uses O(n) auxiliary array space, and has O(log n) recursion depth. The supplied revision reports checks for empty and single-item arrays, sorted and reverse input, duplicate-key stability, all five Product fields, and display-copy safety. It reports that the selector choices were visually confirmed; the sorted row order was not visually reviewed with populated GUI data. Merge Sort timing was not measured.
+
 ## Operation outlines and complexity
 
 Let `n` be the number of products, `k` the number of exact-name matches, and assume a well-distributed hash table for expected lookup costs.
@@ -88,6 +94,7 @@ Let `n` be the number of products, `k` the number of exact-name matches, and ass
 | Delete | Find the product, remove it from the array and indexes, update shifted ID positions, and record its prior value and position. | O(n) due to shifting and position updates. |
 | Sale | Validate ID and quantity, check stock, subtract quantity, update units sold, and record snapshots. | Expected O(1). |
 | Search | Check normalized ID index first, then exact normalized-name index; return copies. | Expected O(1) for ID; O(k) for a name with k matches and result copies. |
+| Sort product display | Copy the products, then stably sort by the selected Product field with Merge Sort. | O(n log n) time; O(n) auxiliary array space plus O(log n) recursion. |
 | Undo / redo | Pop an action, restore or reapply its snapshots, update indexes, and transfer the action to the opposite stack. | Stack operations are O(1) amortized; add/delete restoration can take O(n) due to shifting and reindexing. |
 
 The product array, indexes, and history use O(n) or greater space depending on product count, history length, and duplicate-name groups. Undo history is not capped.
